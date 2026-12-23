@@ -1,0 +1,36 @@
+# what the build makes, and the SDK it downloads
+/build/
+/sdk/
+/obj/
+*.pdb
+*.dll
+*.exe
+*.zip
+*.blend1
+
+# editors
+.vs/
+*.user
+.vscode/*
+!.vscode/settings.json
+!.vscode/c_cpp_properties.json
+!.vscode/extensions.json
+
+# written by Keel or the game, or taken out of the game: never part of this repository
+keel.log
+keel.log.prev
+*.dmp
+*.sav
+*.usmap
+*.uasset
+*.uexp
+*.umap
+*.pak
+*.utoc
+*.ucas
+
+# scripts leave these behind
+__pycache__/
+
+# the files of a release, put together by CI
+/release/

@@ -1,0 +1,45 @@
+name: Something is wrong with the crane
+description: It does not move, does the wrong thing, looks wrong, or a container went missing.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead? A picture or a short film helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen too?
+      description: Which of the two cranes, from the cab or from outside, and which container?
+  - type: input
+    id: versions
+    attributes:
+      label: Versions of the crane, of Keel and of the game
+      placeholder: crane 0.9.0, Keel 0.9.0, game 0.12.0.656598
+    validations:
+      required: true
+  - type: dropdown
+    id: saves
+    attributes:
+      label: Does it have to do with saving or loading?
+      options:
+        - "No"
+        - "Yes"
+        - I am not sure
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Which other mods and mod tools do you use?
+  - type: textarea
+    id: log
+    attributes:
+      label: keel.log
+      description: |
+        Drop the file in. It is in `Voyage\Binaries\Win64\keel`. Everybody can read this page: look through it first and take out what you do not want to show.
+    validations:
+      required: true

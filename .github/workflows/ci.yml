@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # release.yml runs the same checks and takes the file they make
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Offline tests
+        run: ./build.ps1 -Test
+
+      - name: Build and pack
+        run: ./build.ps1 -Pack
+
+      - name: Collect the release files
+        run: |
+          $ini = Get-Content mod.ini -Raw
+          if ($ini -notmatch '(?m)^\s*version\s*=\s*(\S+)') { throw 'mod.ini has no version.' }
+          $version = $Matches[1]
+          $zip = @(Get-ChildItem build -Recurse -Filter "DockCrane-$version.zip")
+          if ($zip.Count -ne 1) { throw "Expected one DockCrane-$version.zip below build, found $($zip.Count)." }
+          $log = (Get-Content CHANGELOG.md -Raw) -replace "`r`n", "`n"
+          $part = [regex]::Match($log, "(?ms)^## \[$([regex]::Escape($version))\] - (?<date>[^\n]+)\n(?<text>.*?)(?=^## \[|^\[[^\]\n]+\]: |\z)")
+          if (-not $part.Success) { throw "CHANGELOG.md has no section '## [$version] - <date>'." }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is $env:GITHUB_REF_NAME, but mod.ini says $version." }
+            if ($part.Groups['date'].Value.Trim() -notmatch '^\d{4}-\d\d-\d\d$') { throw "The section of $version in CHANGELOG.md needs a date like 2027-01-31." }
+          }
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item $zip[0] release
+          $hash = (Get-FileHash $zip[0] -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$PWD/release/SHA256SUMS", "$hash  $($zip[0].Name)`n")
+          [IO.File]::WriteAllText("$PWD/release/release-notes.md", $part.Groups['text'].Value.Trim() + "`n")
+          Get-ChildItem release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,10 @@
+name: An idea
+description: Something the crane should be able to do.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do with it?
+    validations:
+      required: true

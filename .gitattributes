@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+# written by source/crane.py: nothing to review line by line
+model/*.obj -text -diff linguist-generated

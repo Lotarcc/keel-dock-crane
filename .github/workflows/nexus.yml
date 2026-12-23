@@ -1,0 +1,39 @@
+name: Nexus Mods
+
+# Off unless the repository variable NEXUS_UPLOAD is "true". Copies a release that a person has published to Nexus Mods,
+# after a reviewer of the environment "nexus" agreed. See "Making a release" in CONTRIBUTING.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    if: vars.NEXUS_UPLOAD == 'true' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: nexus
+    steps:
+      - name: Take the files of the release
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          gh release download "$TAG" --pattern "DockCrane-$version.zip" --pattern SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          gh attestation verify "DockCrane-$version.zip" --repo "$GH_REPO"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ vars.NEXUS_FILE_ID }}
+          filename: DockCrane-${{ steps.files.outputs.version }}.zip
+          display_name: Dock crane
+          version: ${{ steps.files.outputs.version }}

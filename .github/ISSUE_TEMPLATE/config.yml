@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Keel, the Mods tab, installing, other mods
+    url: https://github.com/Lotarcc/keel-tlc/issues/new/choose
+    about: Problems with the mod loader belong to Keel.
+  - name: A security problem
+    url: https://github.com/Lotarcc/keel-dock-crane/security/advisories/new
+    about: Please report it privately. Only the maintainer can read it.
+  - name: The manual
+    url: https://github.com/Lotarcc/keel-dock-crane/blob/main/docs/manual.md
+    about: Controls, settings, and what to do if something is stuck.
