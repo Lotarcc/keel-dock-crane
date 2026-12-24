@@ -3,6 +3,7 @@
 #include "reach.h"
 #include "fence.h"
 #include "body.h"
+#include "power.h"
 #include <keel/hints.hpp>
 #include <algorithm>
 #include <deque>
@@ -68,7 +69,10 @@ static std::vector<Object> containers() {
 static constexpr double TABLE = 76, FLANGE = -133, TOP = 577;
 struct Crane {
     double x, rail;
-    Reach reach; // rail: underside of the boom beams the trolley hangs on
+    std::string switch_name; // of the building that feeds it; empty: it always runs
+    Object room;             // waits for that switch
+    bool live = true;        // there is current
+    Reach reach;             // rail: underside of the boom beams the trolley hangs on
     // bottom of the spreader, its direction, and the arm that goes with it
     Vector hook{};
     double yaw = 0;
@@ -127,6 +131,8 @@ static Rotator cam_rot;
 static Vector speed;
 static double spin;
 // not freed by itself: at exit the engine is gone first
+static const char* const NO_POWER = "No power. The warehouse has to be connected first";
+static constexpr double EMERGENCY = 0.25; // how fast it still is without current
 static std::string note, aim;
 static double note_left;
 static Invoke* sweep;
@@ -226,8 +232,8 @@ static void show(Crane& c, double dt) {
     ease(c.locker, c.locker_open, 2.2);
     ease(c.grip, locking(c) && length(c.lag) < 1 && std::abs(c.lag_yaw) < 0.4, 1.8);
     for (auto& [k, v] : c.press) ease(v, 0, 5);
-    c.wipe = c.wiper || c.wipe > 0.02 ? std::fmod(c.wipe + dt * 0.45, 1.0) : 0;
-    if (active == &c && c.beacon) c.spin = std::fmod(c.spin + dt * 220, 360);
+    c.wipe = c.live && (c.wiper || c.wipe > 0.02) ? std::fmod(c.wipe + dt * 0.45, 1.0) : 0;
+    if (active == &c && c.beacon && c.live) c.spin = std::fmod(c.spin + dt * 220, 360);
     P["seat"].put(seat_at(&c == active ? seat_out(walk) : 1));
     P["door"].put(Transform(pivot("door") + door_at(c)));
     double turn_handle = std::max(c.press["door"], c.door > 0 && c.door < 0.25 ? 1 - c.door * 4 : 0.);
@@ -244,14 +250,14 @@ static void show(Crane& c, double dt) {
     P["wiper"].put(about(pivot("wiper"), {1, 0, -29.6 / 210}, -58 * std::cos(c.wipe * 2 * PI)));
     P["beacon"].put(at(pivot("beacon"), {0, c.spin, 0}));
     double power = keel::config_num("options.light", 3);
-    bool on = c.lamp && power > 0;
+    bool on = c.live && c.lamp && power > 0, inside = c.live && c.cab_light;
     r.lamp.set(on ? 12.f : 0.05f);
-    r.cab_light.set(c.cab_light ? 6.f : 0.05f);
-    r.beacon.set(active == &c && c.beacon ? 14.f : 0.1f);
-    if (int lit = on + 2 * c.cab_light; lit != r.lit) {
+    r.cab_light.set(inside ? 6.f : 0.05f);
+    r.beacon.set(active == &c && c.beacon && c.live ? 14.f : 0.1f);
+    if (int lit = on + 2 * inside; lit != r.lit) {
         r.lit = lit;
         r.work.call("SetIntensity", on ? (float)power : 0.f);
-        r.inside.call("SetIntensity", c.cab_light ? 2.5f : 0.f);
+        r.inside.call("SetIntensity", inside ? 2.5f : 0.f);
     }
 }
 static Vector folded_at(const Crane& c) { return {c.x, c.reach.t_max, c.rail - TABLE}; }
@@ -310,6 +316,7 @@ static void way(Crane& c, double dt) {
 static void build(Crane& c) {
     c.monitor = keel::config_bool("options.monitor", true);
     c.rig.build(c.hook, folded_at(c), c.monitor);
+    c.rig.power(c.live);
     c.rig.way.lift = folded(c) ? 0 : 1;
     show(c, 0);
     way(c, 0);
@@ -576,6 +583,10 @@ static std::vector<Loose> contents(const Object& box, const Box& size, Vector p0
 }
 static bool grab_there; // once the hook has moved over the middle of the container
 static bool grab(Crane& c) {
+    if (!c.live) {
+        say(NO_POWER);
+        return false;
+    }
     if (load.box) return false;
     Object best;
     Box size{};
@@ -708,6 +719,7 @@ static void set_down() {
     release(c, true);
     c.hold = 0;
 }
+static bool folding; // the goals are those of folding, which also works without current
 static void park(Crane& c) {
     if (c.stop) {
         say("Release the emergency stop first");
@@ -723,7 +735,8 @@ static void park(Crane& c) {
     goals.push_back({{c.hook.x, c.hook.y, top}, c.yaw});
     if (c.reach.leg_x > 0 && c.hook.y < c.reach.leg_y) goals.push_back({{c.hook.x, c.reach.leg_y + 500, top}, c.yaw});
     goals.push_back({home, 0});
-    say("Folding the crane");
+    folding = true;
+    say(c.live ? "Folding the crane" : "Folding the crane on the emergency drive");
 }
 
 // ---------------------------------------------------------------- operating
@@ -1114,6 +1127,8 @@ static void act(Crane& c, const std::string& id) {
             say("Release the emergency stop first");
         else if (load.box)
             release(c);
+        else if (!c.live)
+            say(NO_POWER);
         else
             grab(c);
     } else if (id == "btn_park") {
@@ -1142,7 +1157,10 @@ static void act(Crane& c, const std::string& id) {
         c.wiper = !c.wiper;
     } else if (id == "monitor") {
         click();
-        set_view(HOOK);
+        if (c.live)
+            set_view(HOOK);
+        else
+            say(NO_POWER);
     } else if (id == "door")
         move_door(c, !c.door_open);
     else if (id == "locker") {
@@ -1152,8 +1170,10 @@ static void act(Crane& c, const std::string& id) {
             p);
     } else if (id == "btn_horn") {
         quiet_horn();
-        if (auto s =
-                keel::load("/Game/Audio/SFX/World/Systems/Sys_Horn/SW_Sys_Horn_01_Loop_Main.SW_Sys_Horn_01_Loop_Main"))
+        if (!c.live)
+            say(NO_POWER);
+        else if (auto s = keel::load(
+                     "/Game/Audio/SFX/World/Systems/Sys_Horn/SW_Sys_Horn_01_Loop_Main.SW_Sys_Horn_01_Loop_Main"))
             horn = Invoke(keel::statics("GameplayStatics"), "SpawnSoundAttached")
                        .set("Sound", s)
                        .set("AttachToComponent", c.rig.upper.get<Object>("RootComponent"))
@@ -1292,6 +1312,13 @@ static void operate(float dt) {
            rot = pair(down("turn_right", "R"), down("turn_left", "Q"));
     if (seated && c.stop && (fwd || side || up || rot)) say("Release the emergency stop first");
     if (!seated || c.stop) fwd = side = up = rot = 0;
+    if (!c.live) { // the emergency drive only lowers a load, and folds
+        if (fwd || side || rot || up > 0 || (up && !load.box))
+            say(load.box ? "No power. The emergency drive can only lower the container" : NO_POWER);
+        fwd = side = rot = 0;
+        if (up > 0 || !load.box) up = 0;
+        if (!folding) goals.clear();
+    }
     if (fwd || side || up || rot) goals.clear();
     // from the cab: along the arm and around
     Vector want = turn({fwd, side, 0}, view == OUTSIDE ? cam_yaw : c.pose.yaw);
@@ -1325,7 +1352,7 @@ static void operate(float dt) {
             }
         }
         // line up with the container below while going down, and turn the empty spreader its way
-    } else if (keel::config_bool("options.assist", true) && !rot && seated && !c.stop)
+    } else if (keel::config_bool("options.assist", true) && !rot && seated && !c.stop && c.live)
         if (auto b = below(c)) {
             Vector d = b->at + turn(b->size.seat, b->yaw) - c.hook;
             double a = std::remainder(b->yaw - c.yaw, 180),
@@ -1338,7 +1365,8 @@ static void operate(float dt) {
                 want.y = std::clamp(d.y * 3, -150., 150.);
             }
         }
-    if (goals.empty()) grab_there = false;
+    if (goals.empty()) grab_there = folding = false;
+    if (!c.live) want = want * EMERGENCY, want_spin *= EMERGENCY;
     // not while the pins move or the ladder is down
     if (c.hold > 0) c.hold -= dt;
     if (c.hold > 0 || c.grip != (locking(c) ? 1 : 0) || c.rig.way.lift < 1) {
@@ -1414,7 +1442,7 @@ static void operate(float dt) {
         0.8 + 0.3 * std::min(1.0, flat));
     Rig::play(c.rig.hoist, c.rig.hoist_now, std::min(0.8, vert * 1.2), 0.7 + 0.4 * std::min(1.0, vert));
     double each = 1 / keel::config_num("options.monitor_fps", 20);
-    if (c.rig.eye && keel::config_bool("options.monitor", true) && (c.rig.since_picture += dt) > each) {
+    if (c.live && c.rig.eye && keel::config_bool("options.monitor", true) && (c.rig.since_picture += dt) > each) {
         c.rig.since_picture = std::fmod(c.rig.since_picture, each);
         c.rig.look(night(), c.lamp && keel::config_num("options.light", 3) > 0);
         if (view != HOOK || c.rig.dark) c.rig.eye.call("CaptureScene"), ++pictures;
@@ -1467,7 +1495,7 @@ static void draw(const keel::Canvas& c) {
             for (auto& t : controls(*active))
                 if (aim == t.id) pk = key("grab", "LeftMouseButton"), ps = t.says;
         // the hook camera, wherever you look
-        if (view != HOOK && active->rig.picture && keel::config_bool("options.monitor", true) &&
+        if (view != HOOK && active->live && active->rig.picture && keel::config_bool("options.monitor", true) &&
             keel::config_bool("options.monitor_on_screen", true)) {
             float w = (float)keel::config_num("options.monitor_size", 480) * u, h = w * 360 / 528,
                   l = c.width - w - 30 * u, t = 60 * u, b = 5 * u;
@@ -1617,10 +1645,42 @@ static void read_cranes() {
         two(n + "trolley_y", c.reach.t_min, c.reach.t_max, false);
         c.reach.leg_x = 0;
         two(n + "leg_corner", c.reach.leg_x, c.reach.leg_y, false);
+        c.switch_name = keel::config((n + "power").c_str());
         if (c.reach.t_min > c.reach.t_max) throw keel::Error("config: " + n + "trolley_y must go from low to high");
         if (!home(c)) throw keel::Error("config: " + n + "the arm has no room");
+        c.live = c.switch_name.empty();
         cranes.push_back(std::move(c));
     }
+}
+// The rooms are loaded with the part of the world around the player. While none is there the last answer counts.
+static void feel_power(Crane& c, float dt) {
+    static float wait;
+    bool was = c.live;
+    if (c.switch_name.empty() || !keel::config_bool("options.need_power", true))
+        c.live = true;
+    else {
+        if (!c.room && (wait -= dt) <= 0) {
+            wait = 2;
+            for (auto& v : keel::find_all("VoyageLocationVolume"))
+                if (power::waits_only_for(v.get<std::string>("RuntimeRequirements"), c.switch_name)) {
+                    c.room = v;
+                    break;
+                }
+        }
+        if (c.room) c.live = c.room.get<bool>("bRequirementsMet");
+    }
+    if (c.live == was) return;
+    c.busy = std::max(c.busy, 0.5); // the lights follow, also when nobody drives
+    c.rig.power(c.live);
+    if (&c != active) return;
+    sound(c.live ? SYSTEMS "Sys_Device_Gen/CUE_Sys_Gen_Lever_Up" : SYSTEMS "Sys_Device_Gen/CUE_Sys_Gen_Lever_Down",
+        eye());
+    if (!c.live) {
+        quiet_horn();
+        if (view == HOOK) set_view(CAB);
+        if (!folding) goals.clear();
+    }
+    say(c.live ? "The power is back" : load.box ? "Power failure. The brakes hold the container" : NO_POWER);
 }
 static bool in_game() {
     auto w = keel::world();
@@ -1673,6 +1733,8 @@ KEEL_MOD {
             n.x = c.x;
             n.rail = c.rail;
             n.reach = c.reach;
+            n.switch_name = c.switch_name;
+            n.live = n.switch_name.empty();
             home(n);
             c = n;
         }
@@ -1681,7 +1743,7 @@ KEEL_MOD {
         put_back();
         note_left -= dt;
         for (auto& c : cranes)
-            if (c.rig) way(c, dt);
+            if (c.rig) feel_power(c, dt), way(c, dt);
         for (auto& c : cranes)
             if (&c != active && c.rig && c.busy > 0) {
                 c.busy -= dt;
@@ -1743,6 +1805,7 @@ KEEL_MOD {
             else if (!active && w != "state")
                 return "not operating a crane";
             else if (w == "goto") {
+                if (!active->live) return NO_POWER;
                 Goal g{active->hook, active->yaw};
                 if (!(s >> g.at.x >> g.at.y >> g.at.z)) return "goto x y z [yaw]";
                 if (double y; s >> y) g.yaw = y;
@@ -1785,10 +1848,10 @@ KEEL_MOD {
             Vector h = c.hook;
             snprintf(b, sizeof b,
                 "hook %.0f %.0f %.0f yaw %.1f, %s, %s, %d inside, standing %d, trolley %.0f arm %.1f reach %.0f, walk "
-                "%.1f, aim %s, door %.1f, pictures %d",
+                "%.1f, aim %s, door %.1f, pictures %d, power %s",
                 h.x, h.y, h.z, c.yaw, goals.size() ? "moving" : "still", load.box ? load.box.name().c_str() : "empty",
                 (int)load.inside.size(), (int)standing(c), c.pose.t, c.pose.yaw, c.pose.r, walk, aim.c_str(), c.door,
-                pictures);
+                pictures, c.live ? "on" : "off");
             return b;
         });
 }

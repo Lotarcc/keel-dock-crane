@@ -44,6 +44,10 @@ Two moments need care:
 - **A save while a container hangs on the hook:** for that moment it is put back to where it came from. You do not see it.
 - **A save while you sit in the cab:** the cab does not exist when the save is loaded. So the game is told that you stand on the walkway above.
 
+## Power
+
+Each room of the warehouse is a volume in the world that names the switches it waits for, and says whether they are on. The main switch is filled by the outlet outside while it gets electricity. `feel_power` looks for the hall, the one volume that waits for the main switch alone, and reads that answer. So the crane follows the game's own state and changes nothing in it. `power.h` has the part that reads the names.
+
 ## The railing
 
 The game keeps large parts of its scenery without objects that one could ask for. The railing where the steps go through is one of them. `fence.h` finds it by its place in memory, and this is the only part of the mod that depends on such offsets. They were found by looking at the running game. Before it does anything, it checks that place, direction, size and number are the expected ones. If a game update moves them, the railing simply stays closed to the eye, and the rest of the mod works on.

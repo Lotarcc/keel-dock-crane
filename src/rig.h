@@ -473,6 +473,10 @@ struct Rig {
         }
     }
     float shown = -1;
+    void power(bool on) { // the monitor is black without it
+        if (screen && !on) screen.call("SetVectorParameterValue", "TintColorAndOpacity", keel::Color{0, 0, 0, 1});
+        shown = -1;
+    }
     void quiet() {
         play(travel, travel_now, 0, 1);
         play(hoist, hoist_now, 0, 1);

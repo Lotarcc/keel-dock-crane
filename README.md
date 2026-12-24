@@ -10,6 +10,7 @@ Under each of the two big gantries at the dock hangs a crane with a glass cab. Y
 - A screen in the cab shows the picture of the hook camera, also at night.
 - The hook lines itself up when you are close, so you do not need steady hands.
 - Lights, wiper, horn, cupboard and emergency stop all work.
+- It runs on the power of the warehouse. If that fails, the brakes hold the load.
 - Moved containers stay moved after you save and load, as long as the mod is on.
 
 It is a mod for [Keel](https://github.com/Lotarcc/keel-tlc), tested with the Steam version of the game, build 0.12.0.656598 (Update 8).
@@ -19,6 +20,8 @@ It is a mod for [Keel](https://github.com/Lotarcc/keel-tlc), tested with the Ste
 1. Install [Keel](https://github.com/Lotarcc/keel-tlc#install) 0.9 or newer. When the main menu of the game has **MODS**, it works.
 2. Download `DockCrane-<version>.zip` from the [Releases page](https://github.com/Lotarcc/keel-dock-crane/releases) and close the game.
 3. In Steam, right-click the game, then **Manage**, then **Browse local files**. Unpack the zip there, so that its `Voyage` folder joins the one you see.
+
+**The warehouse needs power first.** The cranes hang on its supply: connect its outlet with a cable, and they run.
 
 Go to the dock at Depot A, climb the leg of a gantry, walk to the platform on top and take the ladder down to the landing beside the cab. Press **E** to open the door and **E** again to get in.
 

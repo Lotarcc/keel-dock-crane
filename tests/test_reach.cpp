@@ -1,4 +1,5 @@
 // Offline test of the arm: does it reach what it should, smoothly and clear of the gantry's legs.
+#include "../src/power.h"
 #include "../src/reach.h"
 #include <algorithm>
 #include <cstdio>
@@ -73,6 +74,15 @@ int main() {
     check("distance between two arms",
         near_(gap({0, 0}, {10, 0}, {0, 5}, {10, 5}), 5) && gap({0, 0}, {10, 10}, {0, 10}, {10, 0}) == 0 &&
             near_(gap({0, 0}, {10, 0}, {13, 4}, {13, 9}), 5) && near_(gap({0, 0}, {0, 0}, {3, 4}, {3, 4}), 5));
+    using power::waits_only_for;
+    const char
+        *hall = R"((("", (Requirements=(("Main_A", 1.000000))))))",
+        *lit = R"((("", (bFilled=True,Requirements=(("Main_A", 1.000000)),RequirementsFills=(("Main_A", 1.000000))))))",
+        *office = R"((("", (Requirements=(("Main_A", 1.000000),("Office", 1.000000))))))";
+    check("a hall that waits for the main switch", waits_only_for(hall, "Main_A") && waits_only_for(lit, "Main_A"));
+    check("a room with its own switch does not count", !waits_only_for(office, "Main_A"));
+    check("another switch does not count", !waits_only_for(hall, "Main") && !waits_only_for(hall, "Main_B"));
+    check("a room without a switch does not count", !waits_only_for("", "Main_A") && !waits_only_for("()", "Main_A"));
     printf("%d checks, %d failed\n", ran, failed);
     return failed != 0;
 }

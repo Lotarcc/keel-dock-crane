@@ -9,6 +9,14 @@ Press **E** at the door to open it, and **E** again to get in. The open door is 
 **E** in the cab gets you out. If the crane is in the way, it folds first. It will not do that while a container hangs on the hook: put it down before you leave.
 While somebody drives, the ladder is up.
 
+## Power
+
+The cranes get their electricity from the warehouse. While the warehouse is not connected, you can climb in and sit down, but nothing moves, and the lights, the horn and the monitor stay dark. To connect it, bring a cable with electricity to the outlet of the warehouse and pull its lever. Then the rooms wake up, and the cranes with them.
+
+If the power fails while you work, the brakes hold everything where it is. The emergency drive is slow and can do two things: **lower** a hanging container, so that you can let it go once it stands, and **fold** the crane when you get out.
+
+Would you rather have cranes that always run? Switch off **Needs power** in the settings.
+
 ## In the cab
 
 Point the dot in the middle of the screen at something and click:
@@ -50,7 +58,7 @@ monitor_on_screen = false
 
 Key names are those of Unreal: `E`, `SpaceBar`, `LeftShift`, `LeftMouseButton`, `F5`.
 
-The mod's `config.ini` says where the two cranes hang. You can add more in your own file, wherever two beams run next to each other: copy a `[crane1]` section, call it `[crane3]`, and change the numbers. The new crane hangs there after the next start of the game.
+The mod's `config.ini` says where the two cranes hang. You can add more in your own file, wherever two beams run next to each other: copy a `[crane1]` section, call it `[crane3]`, and change the numbers. `power` is the name of the switch that feeds it; leave that line out, and it always runs. The new crane hangs there after the next start of the game.
 
 If the game is slower while you drive, set `monitor = false`. The picture of the hook camera is the most expensive part: the scene is drawn a second time for it, about 1.5 ms per frame on the PC it was measured on.
 
