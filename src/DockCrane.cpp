@@ -4,6 +4,7 @@
 #include "fence.h"
 #include "body.h"
 #include "power.h"
+#include <keel/ground.hpp>
 #include <keel/hints.hpp>
 #include <algorithm>
 #include <deque>
@@ -25,7 +26,7 @@ static void make_movable(const Object& c) { // placed containers are static scen
     Invoke kids(c, "GetAllChildActors");
     kids.set("bIncludeDescendants", true).run();
     for (auto& k : kids.get<std::vector<Object>>("ChildActors"))
-        if (k) make_movable(k);
+        if (k) ::make_movable(k);
 }
 static Box measure(const Object& c) {
     // the shell, and the corner castings
@@ -632,7 +633,7 @@ static bool grab(Crane& c) {
         say("Lining up");
         return false;
     }
-    make_movable(best);
+    ::make_movable(best);
     auto inside = contents(best, size, p0, r);
     double shown = c.yaw + c.lag_yaw, flip = std::abs(around(shown - r.yaw)) > 90 ? 180 : 0;
     c.lag = c.hook + c.lag - h;
@@ -766,10 +767,7 @@ static void home_again(Crane& c) {
     home(c);
     c.yaw = 0;
 }
-// a player who was moved for the moment of saving, and from where; the camera of the last ride while the picture
-// still blends
-static Object kept, old_cam;
-static Vector kept_at;
+static Object old_cam; // the camera of the last ride while the picture still blends
 // walked: out through the door, so the body is where it should be
 static void leave(bool at_once = false, bool walked = false) {
     if (!active) return;
@@ -780,7 +778,6 @@ static void leave(bool at_once = false, bool walked = false) {
     if (!at_once) home_again(c);
     driver.end();
     if (body && body == pawn && c.climbed && c.rig && !walked) {
-        kept = {};
         if (at_once)
             put_player(c, body, WALKWAY);
         else {
@@ -1581,44 +1578,59 @@ static void remember_positions() {
             bool moved = length(where(o) - i->second) > 1;
             loading.erase(i);
             o.get<Object>("RootComponent").set("Mobility", "Static");
-            if (moved) make_movable(o);
+            if (moved) ::make_movable(o);
         });
     }
 }
 
-// The landing and the cab are gone in a game without this mod, and not there yet when a save opens: whoever saves there is remembered on the walkway.
-static const Crane* on_ours(const Object& p) {
-    if (!p.is_a("VoyageCharacter")) return nullptr;
-    for (auto& c : cranes)
-        if (c.rig) {
-            Vector q = feet_in(c, p);
-            if ((&c == active && c.climbed) ||
-                (q.x > 30 && q.x < 545 && q.y > -100 && q.y < 200 && q.z > Way::LOW - 60 && q.z < Way::DECK + 260 &&
-                    !(q.y > 0 && q.x < 230 && q.z > 200 && q.z < 300)))
-                return &c;
-        }
-    return nullptr;
+// back at the controls at once, without the walk through the door
+static void sit_again(Crane& c) {
+    enter(c);
+    if (active != &c || !c.climbed) return;
+    put_player(c, pawn, STAND);
+    c.rig.way.pass(true, true);
+    driver.sit(turn(where(pawn) - axis(c), -c.pose.yaw), around(facing(pawn).yaw - c.pose.yaw));
+    walk = 3;
+    sit(c);
+    take_seat(c);
+    eye_off = {}; // the picture is still where the player came from
+    camera(c, 0);
 }
-static void put_back() {
-    if (kept) place(kept, kept_at, facing(kept));
-    kept = {};
-}
-static void remember_player() { // the game asks for the position right after that, before the picture is drawn
-    if (keel::load("/Game/Blueprints/BP_Base_Character.BP_Base_Character_C"))
-        keel::hook("BP_Base_Character_C.PersistTranform", [](keel::Call& c) {
-            if (kept && c.self() == kept) put_back();
-        });
+// The landing and the cab are gone in a game without this mod, and not there yet when a save opens: whoever saves there
+// is remembered on the walkway, and is back in the crane as soon as it stands.
+static void remember_player() {
+    for (size_t i = 0; i < cranes.size(); ++i) {
+        auto name = "dock-crane-" + std::to_string(i + 1);
+        auto frame = [i] {
+            return cranes[i].rig ? std::optional(keel::Frame{folded_at(cranes[i]), {0, 90, 0}}) : std::nullopt;
+        };
+        auto leave_it = [i](auto& p) { return put_player(cranes[i], p, WALKWAY), true; };
+        const Vector body{0, 0, 103}; // from the feet to its middle
+        keel::keep_on({.name = name + "-seat",
+            .frame = frame,
+            .spot =
+                [i, body](auto&, Vector) {
+                    return &cranes[i] == active && cranes[i].climbed ? std::optional(LANDING + body) : std::nullopt;
+                },
+            .leave = leave_it,
+            .back = [i](auto&) { sit_again(cranes[i]); }});
+        keel::keep_on({.name = name,
+            .frame = frame,
+            .spot = [i, body](auto& p, Vector at) -> std::optional<Vector> {
+                Vector q = feet_in(cranes[i], p);
+                if (!p.is_a("VoyageCharacter") || q.x < 30 || q.x > 545 || q.y < -100 || q.y > 200 ||
+                    q.z < Way::LOW - 60 || q.z > Way::DECK + 260 || (q.y > 0 && q.x < 230 && q.z > 200 && q.z < 300))
+                    return {};
+                // who climbs the ladder starts again on the landing
+                return on_landing(cranes[i], q) || q.z > Way::DECK - 40 || (q.x < 320 && q.z > 200) ? at
+                                                                                                    : LANDING + body;
+            },
+            .leave = leave_it});
+    }
     keel::on_save_write([] {
-        if (load.box && !load.back) { // also what is loose in it, which may be saved first
-            load.back = true;
-            put_load(load.from, load.from_rot);
-        }
-        auto p = keel::player_pawn();
-        if (auto c = p ? on_ours(p) : nullptr) {
-            kept = p;
-            kept_at = where(p);
-            put_player(*c, p, WALKWAY);
-        }
+        if (!load.box || load.back) return; // also what is loose in it, which may be saved first
+        load.back = true;
+        put_load(load.from, load.from_rot);
     });
 }
 
@@ -1700,19 +1712,19 @@ static void warn_if_late() {
 KEEL_MOD {
     read_cranes();
     warn_if_late();
+    remember_player();
     keel::on_tick([](float) {
         static bool done;
         if (done || !keel::world()) return;
         done = true;
         remember_positions();
-        remember_player();
         model();
         preload();
     }); // now, at the main menu, so that nothing stutters later
     keel::on_world([](Object) {
         active = nullptr;
         going_out = folding_first = grab_there = false;
-        kept = old_cam = {};
+        old_cam = {};
         driver = {};
         phase = DRIVE;
         walk = 3;
@@ -1740,7 +1752,6 @@ KEEL_MOD {
         }
     });
     keel::on_tick([](float dt) {
-        put_back();
         note_left -= dt;
         for (auto& c : cranes)
             if (c.rig) feel_power(c, dt), way(c, dt);

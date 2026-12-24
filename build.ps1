@@ -10,8 +10,8 @@ param([switch]$Install, [switch]$Test, [switch]$Pack, [string]$Sdk, [string]$Gam
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $out = "$root/build"
-$sdkVersion = '0.9.0'
-$sdkHash = '0de64d52775351c589e640b6eb7113b71be8267ac80bf6b89cf962fe5c15a320' # SHA-256 of keel-sdk-<version>.zip
+$sdkVersion = '0.9.2'
+$sdkHash = '09bb024738468e701cce4323659893a8d6be9ae284352800268ac665e9d77949' # SHA-256 of keel-sdk-<version>.zip
 
 if (-not $Sdk) { $Sdk = "$root/../keel-tlc", "$root/../keel" | Where-Object { Test-Path "$_/include/keel/keel.hpp" } | Select-Object -First 1 }
 if (-not $Sdk) {

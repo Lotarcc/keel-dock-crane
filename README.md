@@ -17,7 +17,7 @@ It is a mod for [Keel](https://github.com/Lotarcc/keel-tlc), tested with the Ste
 
 ## Install
 
-1. Install [Keel](https://github.com/Lotarcc/keel-tlc#install) 0.9 or newer. When the main menu of the game has **MODS**, it works.
+1. Install [Keel](https://github.com/Lotarcc/keel-tlc#install) 0.9.2 or newer. When the main menu of the game has **MODS**, it works.
 2. Download `DockCrane-<version>.zip` from the [Releases page](https://github.com/Lotarcc/keel-dock-crane/releases) and close the game.
 3. In Steam, right-click the game, then **Manage**, then **Browse local files**. Unpack the zip there, so that its `Voyage` folder joins the one you see.
 
