@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $out = "$root/build"
 $sdkVersion = '0.9.0'
-$sdkHash = '' # SHA-256 of keel-sdk-<version>.zip
+$sdkHash = '0de64d52775351c589e640b6eb7113b71be8267ac80bf6b89cf962fe5c15a320' # SHA-256 of keel-sdk-<version>.zip
 
 if (-not $Sdk) { $Sdk = "$root/../keel-tlc", "$root/../keel" | Where-Object { Test-Path "$_/include/keel/keel.hpp" } | Select-Object -First 1 }
 if (-not $Sdk) {
